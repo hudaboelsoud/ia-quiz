@@ -1,0 +1,366 @@
+import React, { useEffect, useMemo, useState } from 'react';
+
+// IQ-Quiz-100-Questions
+// Single-file React component. TailwindCSS classes are used for styling.
+// Default export a component that renders a cheerful quiz of 100 questions,
+// progressing from easy -> medium -> hard -> very-hard. After completion
+// the app computes a score (0-100%), shows strengths & weaknesses by
+// cognitive domain, and provides algorithmic step-by-step explanations
+// for each answered question (NOT internal chain-of-thought).
+
+export default function IQQuiz100() {
+  const TOTAL_Q = 100;
+
+  // seed-based deterministic generator for reproducibility
+  const seed = 12345;
+  function pseudoRandom(n) {
+    // simple LCG
+    let s = seed + n * 9301 + 49297;
+    return ((s * 9301 + 49297) % 233280) / 233280;
+  }
+
+  // generate questions programmatically by domain and difficulty
+  function genMathQuestion(i, difficulty) {
+    // generate arithmetic or number-series questions with deterministically computed answer
+    const r = Math.floor(pseudoRandom(i) * 10) + 1;
+    if (difficulty === 'easy') {
+      const a = r;
+      const b = Math.floor(pseudoRandom(i + 1) * 9) + 1;
+      return {
+        id: i,
+        domain: 'Numerical',
+        difficulty,
+        text: `ما هي نتيجة ${a} + ${b} ؟`,
+        choices: [a + b - 1, a + b, a + b + 1, a + b + 2].map(String),
+        correct: 1,
+        explain: `جمع بسيط: ${a} + ${b} = ${a + b}`,
+      };
+    }
+
+    if (difficulty === 'medium') {
+      const a = Math.floor(pseudoRandom(i + 2) * 12) + 2;
+      const b = Math.floor(pseudoRandom(i + 3) * 8) + 1;
+      return {
+        id: i,
+        domain: 'Numerical',
+        difficulty,
+        text: `ما هو حاصل ضرب ${a} × ${b} ؟`,
+        choices: [a * b - 2, a * b, a * b + 3, a * b + 7].map(String),
+        correct: 1,
+        explain: `الضرب: ${a} × ${b} = ${a * b}`,
+      };
+    }
+
+    if (difficulty === 'hard') {
+      const start = Math.floor(pseudoRandom(i + 4) * 5) + 2;
+      const diff = Math.floor(pseudoRandom(i + 5) * 4) + 2;
+      // arithmetic series missing number
+      const series = [start, start + diff, start + 2 * diff, start + 3 * diff];
+      const missingIndex = Math.floor(pseudoRandom(i + 6) * 4);
+      const answer = series[missingIndex];
+      const text = `أكمل الرقم المفقود في المتتالية: ${series
+        .map((v, idx) => (idx === missingIndex ? '___' : v))
+        .join(', ')}.`;
+      const choices = [answer - diff, answer, answer + diff, answer + 2 * diff].map(String);
+      return {
+        id: i,
+        domain: 'Logical-Numerical',
+        difficulty,
+        text,
+        choices,
+        correct: 1,
+        explain: `المتتالية حسابية بفرق ${diff}. القيمة المفقودة = ${answer}`,
+      };
+    }
+
+    // very-hard: two-step numeric logic
+    const a = Math.floor(pseudoRandom(i + 7) * 12) + 3;
+    const b = Math.floor(pseudoRandom(i + 8) * 12) + 2;
+    const answer = a * b + (a - b);
+    return {
+      id: i,
+      domain: 'Complex-Numerical',
+      difficulty,
+      text: `احسب: (${a} × ${b}) + (${a} - ${b})`,
+      choices: [answer - 3, answer, answer + 4, answer + 7].map(String),
+      correct: 1,
+      explain: `أولاً ${a}×${b} = ${a * b}. ثم ${a} - ${b} = ${a - b}. المجموع = ${answer}`,
+    };
+  }
+
+  function genVerbalQuestion(i, difficulty) {
+    const words = ['قطة', 'بيت', 'كتاب', 'شمس', 'وردة', 'نهر', 'قلم', 'جبل'];
+    const w1 = words[i % words.length];
+    const w2 = words[(i + 3) % words.length];
+
+    if (difficulty === 'easy') {
+      return {
+        id: i,
+        domain: 'Verbal',
+        difficulty,
+        text: `أي كلمة أقرب في المعنى إلى '${w1}'؟`,
+        choices: [w2, w1, 'سيارة', 'قلم'].map(String),
+        correct: 1,
+        explain: `الكلمة المتطابقة هي '${w1}'`,
+      };
+    }
+
+    if (difficulty === 'medium') {
+      return {
+        id: i,
+        domain: 'Verbal-Analogy',
+        difficulty,
+        text: `إذا 'قلم' مرتبط بـ 'ورقة'، فـ '${w1}' مرتبط بـ ماذا؟`,
+        choices: ['مطبخ', 'طائر', 'كتاب', 'سيارة'],
+        correct: 2,
+        explain: `القلم يستخدم مع الورقة، و${w1} غالباً مرتبط بـ 'كتاب'`,
+      };
+    }
+
+    if (difficulty === 'hard') {
+      return {
+        id: i,
+        domain: 'Verbal-Reasoning',
+        difficulty,
+        text: `اختر الكلمة التي لا تنتمي: ${['قلم', 'كتاب', 'وردة', 'دفتر'].join(', ')}`,
+        choices: ['قلم', 'كتاب', 'وردة', 'دفتر'],
+        correct: 2,
+        explain: `الوردة ليست أداة كتابة/قراءة، لذلك لا تنتمي.`,
+      };
+    }
+
+    return {
+      id: i,
+      domain: 'Verbal-Complex',
+      difficulty,
+      text: `صِف علاقة المعنى بين '${w1}' و '${w2}' واختر الأقرب.`,
+      choices: ['مماثل', 'متضاد', 'غير مرتبط', 'متعلق جزئياً'],
+      correct: 3,
+      explain: `العلاقة غالباً ما تكون 'متعلق جزئياً' لأن.. (توضيح موضوعي)`,
+    };
+  }
+
+  // build the full 100-question array: 40 easy, 30 medium, 20 hard, 10 very-hard
+  const questions = useMemo(() => {
+    const arr = [];
+    let id = 0;
+    const counts = { easy: 40, medium: 30, hard: 20, very: 10 };
+    function pushMany(count, difficulty, generator) {
+      for (let k = 0; k < count; k++, id++) {
+        arr.push(generator(id, difficulty === 'very' ? 'very-hard' : difficulty));
+      }
+    }
+    // alternate domains for variety
+    // generate easy: numeric & verbal mix
+    for (let i = 0; i < counts.easy; i++) {
+      const gen = i % 2 === 0 ? genMathQuestion : genVerbalQuestion;
+      pushMany(1, 'easy', gen);
+    }
+    // medium
+    for (let i = 0; i < counts.medium; i++) {
+      const gen = i % 2 === 0 ? genMathQuestion : genVerbalQuestion;
+      pushMany(1, 'medium', gen);
+    }
+    // hard
+    for (let i = 0; i < counts.hard; i++) {
+      const gen = i % 2 === 0 ? genMathQuestion : genVerbalQuestion;
+      pushMany(1, 'hard', gen);
+    }
+    // very-hard
+    for (let i = 0; i < counts.very; i++) {
+      const gen = i % 2 === 0 ? genMathQuestion : genVerbalQuestion;
+      pushMany(1, 'very', gen);
+    }
+    return arr;
+  }, []);
+
+  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState(Array(TOTAL_Q).fill(null));
+  const [finished, setFinished] = useState(false);
+
+  useEffect(() => {
+    // ensure we have exactly TOTAL_Q questions
+    if (questions.length !== TOTAL_Q) {
+      console.warn('Generated questions length', questions.length);
+    }
+  }, [questions]);
+
+  function selectChoice(qidx, choiceIdx) {
+    const next = [...answers];
+    next[qidx] = choiceIdx;
+    setAnswers(next);
+  }
+
+  function nextQuestion() {
+    if (index < TOTAL_Q - 1) setIndex((s) => s + 1);
+    else setFinished(true);
+  }
+  function prevQuestion() {
+    if (index > 0) setIndex((s) => s - 1);
+  }
+
+  // scoring: easy=1, medium=2, hard=3, very-hard=4
+  function difficultyWeight(d) {
+    if (d === 'easy') return 1;
+    if (d === 'medium') return 2;
+    if (d === 'hard') return 3;
+    return 4; // very-hard
+  }
+
+  function computeResults() {
+    let scorePoints = 0;
+    let maxPoints = 0;
+    const domainStats = {};
+    questions.forEach((q, i) => {
+      const w = difficultyWeight(q.difficulty === 'very-hard' ? 'very-hard' : q.difficulty);
+      maxPoints += w;
+      const got = answers[i] === q.correct ? w : 0;
+      scorePoints += got;
+      domainStats[q.domain] = domainStats[q.domain] || { correct: 0, total: 0, pointsGot: 0, pointsMax: 0 };
+      domainStats[q.domain].total += 1;
+      domainStats[q.domain].pointsMax += w;
+      if (got > 0) {
+        domainStats[q.domain].correct += 1;
+        domainStats[q.domain].pointsGot += got;
+      }
+    });
+
+    const percent = Math.round((scorePoints / maxPoints) * 100);
+
+    // strengths & weaknesses: rank domains by percentage
+    const domainList = Object.keys(domainStats).map((k) => {
+      const d = domainStats[k];
+      return { domain: k, percent: Math.round((d.pointsGot / d.pointsMax) * 100), ...d };
+    });
+    domainList.sort((a, b) => b.percent - a.percent);
+
+    const strengths = domainList.slice(0, 3).map((d) => `${d.domain} (${d.percent}%)`);
+    const weaknesses = domainList.slice(-3).reverse().map((d) => `${d.domain} (${d.percent}%)`);
+
+    return { percent, strengths, weaknesses, domainList };
+  }
+
+  const results = finished ? computeResults() : null;
+
+  // UI components
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-pink-50 to-yellow-50 p-6 flex items-center justify-center">
+      <div className="w-full max-w-4xl bg-white/80 backdrop-blur-md rounded-2xl shadow-2xl p-6">
+        <header className="flex items-center justify-between mb-4">
+          <h1 className="text-2xl font-extrabold">لعبة أسئلة الذكاء — 100 سؤال</h1>
+          <div className="text-sm text-gray-600">تقدّم: {index + 1}/{TOTAL_Q}</div>
+        </header>
+
+        {!finished ? (
+          <main>
+            <div className="p-4 rounded-lg border border-dashed border-pink-200 bg-white">
+              <h2 className="text-lg font-semibold mb-2">سؤال {index + 1} ({questions[index].difficulty})</h2>
+              <p className="mb-4">{questions[index].text}</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {questions[index].choices.map((c, ci) => (
+                  <button
+                    key={ci}
+                    onClick={() => selectChoice(index, ci)}
+                    className={`p-3 text-right rounded-lg border ${answers[index] === ci ? 'border-indigo-600 ring-2 ring-indigo-200' : 'border-gray-200'}`}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between mt-4">
+                <div className="space-x-2">
+                  <button onClick={prevQuestion} className="px-3 py-1 rounded bg-gray-100">السابق</button>
+                  <button onClick={nextQuestion} className="px-3 py-1 rounded bg-indigo-600 text-white">التالي</button>
+                </div>
+
+                <div className="text-sm text-gray-500">المجال: {questions[index].domain}</div>
+              </div>
+
+              {/* explanation preview */}
+              {answers[index] !== null && (
+                <div className="mt-4 p-3 bg-gray-50 rounded">
+                  <strong>توضيح (خوارزمي، خطوة بخطوة):</strong>
+                  <p className="mt-2 text-sm text-gray-700">{questions[index].explain}</p>
+                  <p className="mt-1 text-xs text-gray-500">ملاحظة: هذا توضيح منهجي لحل السؤال — ليس سلسلة أفكار خاصة بالمجيب.</p>
+                </div>
+              )}
+            </div>
+
+            <footer className="mt-4 flex justify-between">
+              <div className="text-sm text-gray-600">أجبت على {answers.filter((a) => a !== null).length} أسئلة</div>
+              <div>
+                <button onClick={() => { setIndex(0); setAnswers(Array(TOTAL_Q).fill(null)); }} className="px-3 py-1 rounded bg-rose-100">إعادة تعيين</button>
+                <button onClick={() => setFinished(true)} className="ml-2 px-3 py-1 rounded bg-green-500 text-white">أنهِ المسابقة الآن</button>
+              </div>
+            </footer>
+          </main>
+        ) : (
+          <main>
+            <div className="p-4 rounded-lg bg-white">
+              <h2 className="text-xl font-bold">النتيجة النهائية</h2>
+              <p className="mt-2 text-3xl font-extrabold">{results.percent}%</p>
+              <p className="mt-2 text-sm text-gray-600">التقييم مبني على وزن الصعوبة لكل سؤال وتوزيع المجالات.</p>
+
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-3 border rounded">
+                  <h3 className="font-semibold">نقاط القوة</h3>
+                  <ul className="list-disc list-inside mt-2">
+                    {results.strengths.map((s, i) => <li key={i}>{s}</li>)}
+                  </ul>
+                </div>
+
+                <div className="p-3 border rounded">
+                  <h3 className="font-semibold">نقاط الضعف</h3>
+                  <ul className="list-disc list-inside mt-2">
+                    {results.weaknesses.map((s, i) => <li key={i}>{s}</li>)}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="mt-4 p-3 border rounded bg-gray-50">
+                <h3 className="font-semibold">شرح طريقة التقييم (خوارزمي)</h3>
+                <ol className="list-decimal list-inside text-sm mt-2">
+                  <li>نحسب وزن كل سؤال بحسب صعوبته (سهل=1، متوسط=2، صعب=3، صعب جداً=4).</li>
+                  <li>نحسب مجموع النقاط الممكنة ومجموع نقاط اللاعب.</li>
+                  <li>النسبة = (نقاط اللاعب / نقاط ممكنة) × 100.</li>
+                  <li>نحلل النتائج بحسب المجالات (Numerical, Verbal, Logical...) ونعرض أعلى 3 مجالات كقوة، وأضعف 3 كمواطن لتحسينها.</li>
+                </ol>
+                <p className="text-xs text-gray-500 mt-2">ملاحظة: ما أقدمه هنا هو وصف منهجي للمنهجية — وليس كشفاً عن أي أفكار داخلية خاصة بالمساعد.</p>
+              </div>
+
+              <div className="mt-4">
+                <button onClick={() => { setFinished(false); setIndex(0); }} className="px-4 py-2 rounded bg-indigo-600 text-white">راجع الأجوبة</button>
+                <button onClick={() => { setFinished(false); setAnswers(Array(TOTAL_Q).fill(null)); setIndex(0); }} className="ml-2 px-4 py-2 rounded bg-rose-100">أعد الاختبار</button>
+              </div>
+            </div>
+
+            <div className="mt-6 p-4 border rounded bg-white">
+              <h3 className="font-semibold">تفاصيل أداء المجالات</h3>
+              <table className="w-full text-sm mt-2">
+                <thead>
+                  <tr className="text-left">
+                    <th>المجال</th>
+                    <th>النسبة (٪)</th>
+                    <th>أجوبة صحيحة / الكل</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.domainList.map((d, i) => (
+                    <tr key={i} className="border-t">
+                      <td className="py-2">{d.domain}</td>
+                      <td>{d.percent}%</td>
+                      <td>{d.correct}/{d.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+          </main>
+        )}
+
+      </div>
+    </div>
+  );
+}
